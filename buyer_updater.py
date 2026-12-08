@@ -214,6 +214,9 @@ def check_master(master: bytes) -> None:
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"This does not look like an .xlsx workbook ({e}).") from e
     if config.DATA_SHEET not in parts:
+        if "Quote" in parts and "Weekly" in parts:
+            raise ValueError("This looks like the Hisco Quote report, not the Hisco Buyer report. "
+                             "Use the Hisco Quotes app for it.")
         raise ValueError(f"No '{config.DATA_SHEET}' sheet found - this is not the Hisco Buyer master report.")
 
 
