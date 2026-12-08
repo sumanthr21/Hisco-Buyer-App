@@ -57,3 +57,18 @@ def test_missing_columns_is_an_error():
     b = io.BytesIO()
     wb.save(b)
     assert B.parse_eod(b.getvalue(), "x.xlsx").errors
+
+
+CANON = ["Buying", "Past Due", "Vendor Replies", "Vendor Email", "Lead time review"]
+
+
+def test_tasks_are_matched_to_dashboard_labels():
+    rows = [{"Task": t} for t in
+            ["Vendor reply", "Vendor Reply ", "vendor  REPLIES", "PAST DUE", "Vendor Repyl", "Brand New Task", "Buying"]]
+    out, changes, unknown = B.normalize_tasks(rows, CANON)
+    assert [r["Task"] for r in out] == [
+        "Vendor Replies", "Vendor Replies", "Vendor Replies", "Past Due", "Vendor Replies", "Brand New Task", "Buying"]
+    assert ("Vendor reply", "Vendor Replies", "alias", 1) in changes
+    assert unknown == [("Brand New Task", 1)]
+    # upper/lower-case-only fixes are silent
+    assert all(a.lower() != "past due" for a, *_ in changes)

@@ -46,6 +46,14 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+## Task names are matched to the dashboard
+The dashboard counts each task by its label (e.g. **Vendor Replies**). If the agent types something different
+such as "Vendor reply", the app rewrites it to the dashboard label before adding it, and tells you what it changed
+(you will see a blue note in step 4). Upper/lower case and extra spaces never matter. A task that matches nothing on
+the dashboard still gets added, but the app shows a warning because the dashboard will not count it.
+The labels are read from the month sheet itself (column A, between "Task" and "Total"), so a new dashboard task is
+picked up automatically. To teach the app another wording, add it to `TASK_ALIASES` in `config.py`.
+
 ## When something changes
 | Situation | What to do |
 |---|---|

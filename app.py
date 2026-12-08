@@ -38,6 +38,11 @@ def master_rows_on(master: bytes, serial: int) -> int:
 
 
 @st.cache_data(show_spinner=False)
+def dashboard_tasks(master: bytes, serial: int):
+    return B.load_dashboard_tasks(master, B.serial_to_date(serial))
+
+
+@st.cache_data(show_spinner=False)
 def parse(data: bytes, name: str):
     return B.parse_eod(data, name)
 
@@ -87,6 +92,16 @@ if already:
     st.error(f"The master already has **{already} rows** dated {report_date:%d-%b-%Y}. "
              "Adding the EOD again would double-count them.")
     allow = st.checkbox("I understand - add them anyway")
+
+# Make every Task match a dashboard label (e.g. "Vendor reply" -> "Vendor Replies") so the dashboard counts it
+canon = dashboard_tasks(master_file.getvalue(), B.to_serial(report_date))
+rows, changes, unknown = B.normalize_tasks(rows, canon)
+if changes:
+    st.info("Task names matched to the dashboard:\n\n" + "\n".join(
+        f"- \u201c{a}\u201d \u2192 **{b}** ({n} row{'s' if n != 1 else ''}, {how})" for a, b, how, n in changes))
+for t, n in unknown:
+    st.warning(f"Task \u201c{t}\u201d ({n} row{'s' if n != 1 else ''}) is not on the dashboard, so it will not be "
+               "counted there. Check the spelling in the EOD, or add the task to the dashboard.")
 
 st.subheader("4. Preview of rows to add")
 cols = ["Date", "Task", "Vendor Name", "PO Number", "Item", "Status", "Ship date", "Comments"]

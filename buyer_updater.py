@@ -24,7 +24,8 @@ import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
+import difflib
 
 import openpyxl
 
@@ -184,6 +185,75 @@ def modal_date(results: list[EodResult]) -> dt.date | None:
     return serial_to_date(Counter(ds).most_common(1)[0][0]) if ds else None
 
 
+
+# --------------------------------------------------------------------------- task names -> dashboard labels
+def _norm_key(t) -> str:
+    return re.sub(r"\s+", " ", str(t).strip().lower())
+
+
+def load_dashboard_tasks(master: bytes, report_date: dt.date) -> list[str]:
+    """Task labels the month sheet counts (column A, from the 'Task' header down to 'Total')."""
+    zin = zipfile.ZipFile(io.BytesIO(master))
+    parts = _sheet_parts(zin)
+    sheet = find_month_sheet(parts, report_date)
+    if sheet is None:
+        return []
+    return _dashboard_tasks(zin, parts[sheet])
+
+
+def _dashboard_tasks(zin: zipfile.ZipFile, month_part: str) -> list[str]:
+    mxml = zin.read(month_part)
+    sis = re.findall(rb"<si>(.*?)</si>", zin.read("xl/sharedStrings.xml"), flags=re.S)
+    labels, started = [], False
+    for m in re.finditer(rb'<c r="A(\d+)"[^>]*t="s"[^>]*><v>(\d+)</v></c>', mxml):
+        i = int(m.group(2))
+        raw = b"".join(re.findall(rb"<t[^>]*>(.*?)</t>", sis[i], flags=re.S)).decode("utf8")
+        t = unescape(raw).strip()
+        if not started:
+            started = t.lower() == "task"
+            continue
+        if t.lower() == "total":
+            break
+        labels.append(t)
+    return labels
+
+
+def normalize_tasks(rows: list[dict], canon: list[str]):
+    """Rewrite each row's Task to the dashboard label so the dashboard counts it.
+
+    Returns (new_rows, changes, unknown):
+      changes  - [(typed, dashboard_label, how, n_rows)] where the wording really changed
+                 (how = 'alias' or 'similar spelling'); upper/lower-case-only fixes are silent
+      unknown  - [(typed, n_rows)] tasks that match nothing on the dashboard (rows are still added)
+    """
+    lookup = {_norm_key(c): c for c in canon}
+    for alias, target in config.TASK_ALIASES.items():
+        if _norm_key(target) in lookup:
+            lookup.setdefault(_norm_key(alias), lookup[_norm_key(target)])
+    changes: Counter = Counter()
+    unknown: Counter = Counter()
+    out = []
+    for r in rows:
+        raw = r.get("Task")
+        new = dict(r)
+        if raw and canon:
+            key = _norm_key(raw)
+            if key in lookup:
+                label = lookup[key]
+                if key not in {_norm_key(c) for c in canon}:
+                    changes[(str(raw).strip(), label, "alias")] += 1
+            else:
+                close = difflib.get_close_matches(key, list({_norm_key(c) for c in canon}), n=1, cutoff=0.8)
+                if close:
+                    label = lookup[close[0]]
+                    changes[(str(raw).strip(), label, "similar spelling")] += 1
+                else:
+                    label = str(raw).strip()
+                    unknown[label] += 1
+            new["Task"] = label
+        out.append(new)
+    return (out, [(a, b, h, n) for (a, b, h), n in changes.items()], list(unknown.items()))
+
 # --------------------------------------------------------------------------- workbook plumbing
 def _sheet_parts(zf: zipfile.ZipFile) -> dict[str, str]:
     wb = ET.fromstring(zf.read("xl/workbook.xml"))
@@ -304,6 +374,8 @@ def append_rows(master: bytes, rows: list[dict], report_date: dt.date) -> Update
         raise ValueError(f"The master has no month sheet for {report_date:%B %Y}. Create it first (copy last "
                          f"month's sheet and rename it, e.g. {report_date.strftime('%b')}'{report_date:%y}), "
                          "then run again.")
+
+    rows, _, _ = normalize_tasks(rows, _dashboard_tasks(zin, parts[month_sheet]))
 
     end = xml.rfind(b"</sheetData>")
     tail = xml[max(0, end - 150000):end]

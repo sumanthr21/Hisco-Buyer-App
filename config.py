@@ -18,3 +18,17 @@ MONTH_SHEET_DATE_CELL = "B6"
 
 # Status values the master's dropdown allows (used only to show warnings, never to block)
 STATUSES = {"follow up sent", "updated", "completed", "in progress", "cancelled", "ordered"}
+
+# Task names agents type that differ from the dashboard label (lower-case alias -> dashboard label).
+# The app also matches ignoring upper/lower case and extra spaces, and offers a close-spelling match;
+# the dashboard labels themselves are read from the month sheet (column A, between "Task" and "Total").
+TASK_ALIASES = {
+    "vendor reply": "Vendor Replies",
+    "vendor replies": "Vendor Replies",
+    "vendor replys": "Vendor Replies",
+    "vendor replied": "Vendor Replies",
+    "vendor response": "Vendor Replies",
+    "vendor responses": "Vendor Replies",
+    "vendors reply": "Vendor Replies",
+    "vendors replies": "Vendor Replies",
+}
